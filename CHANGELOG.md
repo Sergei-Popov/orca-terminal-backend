@@ -19,5 +19,8 @@ All notable changes to this plugin are documented here. The format follows
 - Finds the Rex server through `rex server status` (macOS and Linux paths alike) and starts it
   when a terminal needs it; a Rex too old for the plugin, a missing backend or Windows leave
   terminals in Orca, and the status bar item says why.
+- With the launcher as Orca's default shell, every agent pane (new, or resumed after a restart)
+  runs in the backend, even with **Run in the backend** set to agent terminals; the status bar
+  says whether Orca uses the launcher.
 - Commands to switch the backend, set up the default shell, show status, open Rex and close Rex
   terminals left by closed panes.

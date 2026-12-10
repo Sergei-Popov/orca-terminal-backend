@@ -97,7 +97,14 @@ done
 TB_BACKEND=orca
 TB_SCOPE=agents
 [ -r "$TB_HOME/config.sh" ] && . "$TB_HOME/config.sh"
-if [ "$interactive" = 1 ] && [ "$TB_BACKEND" != orca ] && [ "$TB_SCOPE" = all ] \\
+# Tells the plugin that Orca starts this launcher as its default shell.
+: > "$TB_HOME/launcher-used" 2>/dev/null
+# Orca gives an agent's pane ORCA_AGENT_LAUNCH_TOKEN, for new agents and for the ones it
+# resumes after a restart, which its launch hook doesn't see: those always go to the backend.
+want=0
+[ "$TB_SCOPE" = all ] && want=1
+[ -n "\${ORCA_AGENT_LAUNCH_TOKEN:-}" ] && want=1
+if [ "$interactive" = 1 ] && [ "$TB_BACKEND" != orca ] && [ "$want" = 1 ] \\
   && [ -z "\${REX_BLOCK:-}\${TMUX:-}" ] && [ -t 0 ] && [ -t 1 ] && [ -x "$TB_NODE" ]; then
   ELECTRON_RUN_AS_NODE=1 "$TB_NODE" "$TB_HOME/runtime/tb.mjs" shell "$TB_SHELL" "$@"
   status=$?

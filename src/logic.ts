@@ -86,8 +86,11 @@ export function statusItem(input: {
   rexVersion?: string
   /** Why the backend can't be used here, shown instead of the usual tooltip. */
   problem?: string
+  /** Whether Orca starts the plugin's launcher as its default shell. */
+  launcherUsed?: boolean
 }): StatusItem {
-  const { settings, available, serverUp, rexVersion, problem } = input
+  const { settings, available, serverUp, rexVersion, problem, launcherUsed = true } = input
+  const setup = launcherUsed ? '' : ' Agents Orca resumes after a restart stay in Orca until you run "Terminal Backend: Set Up Default Shell".'
   const where = settings.scope === 'all' ? 'all terminals' : 'agent terminals'
   if (problem) {
     return { text: BACKEND_NAMES[settings.backend], icon: 'terminal', tone: 'warning', tooltip: problem }
@@ -114,7 +117,7 @@ export function statusItem(input: {
       text: name,
       icon: 'terminal',
       tone: 'warning',
-      tooltip: `The Rex server isn't running; the next terminal starts it. Runs ${where} in Rex. Click to switch to Orca's built-in terminal.`
+      tooltip: `The Rex server isn't running; the next terminal starts it. Runs ${where} in Rex.${setup} Click to switch to Orca's built-in terminal.`
     }
   }
   const version = settings.backend === 'rex' && rexVersion ? ` ${rexVersion}` : ''
@@ -122,22 +125,29 @@ export function statusItem(input: {
     text: name,
     icon: 'terminal',
     tone: 'success',
-    tooltip: `Runs ${where} in ${name}${version}. Click to switch to Orca's built-in terminal.`
+    tooltip: `Runs ${where} in ${name}${version}.${setup} Click to switch to Orca's built-in terminal.`
   }
 }
 
 /** The text of the "Set Up Default Shell" command. */
-export function setupText(input: { launchers: Record<string, string>; loginShell: string; settings: Settings }): string {
-  const { launchers, loginShell, settings } = input
+export function setupText(input: {
+  launchers: Record<string, string>
+  loginShell: string
+  settings: Settings
+  launcherUsed: boolean
+}): string {
+  const { launchers, loginShell, settings, launcherUsed } = input
   const name = loginShell.split('/').pop() ?? 'zsh'
   const launcher = launchers[name] ?? launchers.zsh ?? Object.values(launchers)[0] ?? ''
   const lines = [
-    'To run every new Orca terminal through the plugin:',
+    launcherUsed
+      ? 'Orca already starts the launcher as its default shell.'
+      : "Orca's own launch hook covers new agents only. To also run agents Orca resumes after a restart in the backend:",
     '1. Open Settings > Terminal > Default shell and choose Custom.',
     `2. Enter: ${launcher}`,
-    `3. In the plugin's settings, set "Run in" to "All terminals" (now: ${settings.scope === 'all' ? 'All terminals' : 'Agent terminals'}).`,
+    `Optional: set "Run in the backend" to "All terminals" to run every terminal there, not only agents (now: ${settings.scope === 'all' ? 'All terminals' : 'Agent terminals'}).`,
     '',
-    `The launcher starts your ${name} directly when the backend is Orca, or when Rex or tmux can't be used, so it is safe to leave set.`,
+    `The launcher starts your ${name} directly for terminals that stay in Orca, and whenever Rex or tmux can't be used, so it is safe to leave set.`,
     'Other launchers: ' + Object.entries(launchers).map(([shell, file]) => `${shell}: ${file}`).join(', ')
   ]
   return lines.join('\n')

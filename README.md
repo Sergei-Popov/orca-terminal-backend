@@ -44,17 +44,22 @@ The **Rex / tmux / Orca** item in the status bar shows the backend; press it to 
 Rex and Orca's built-in terminal. The commands **Terminal Backend: Run Terminals in Rex**, **…in
 tmux** and **Use Orca's Built-in Terminal** switch too. A switch applies to new terminals.
 
-### Every terminal, not only agents
+### Set Orca's default shell to the plugin's launcher (recommended)
 
-Orca starts terminals itself, so the plugin reaches them through Orca's default shell:
+Orca's launch hook reaches agents you start. Agents Orca resumes (after a restart, or from
+Resume in its session history) and plain terminals start without it, so the plugin also
+provides a launcher to use as Orca's default shell. Plugins can't change that setting, so set
+it once:
 
 1. Run **Terminal Backend: Set Up Default Shell**. It prints the launcher for your shell, such as
    `~/.local/share/orca-terminal-backend/bin/zsh`.
-2. In **Settings → Terminal → Default shell**, choose **Custom** and enter that path.
-3. Set **Run in the backend** to **All terminals**.
+2. In **Settings → Terminal → Terminal shell**, choose **Custom shell** and enter that path.
 
-The launcher starts your real shell directly whenever the backend is Orca, the scope is agents
-only, or Rex and tmux can't be used, so it is safe to leave set.
+From then on every agent pane, new or resumed, runs in the backend: Orca marks agent panes, and
+the launcher recognizes them. Set **Run in the backend** to **All terminals** to move plain
+terminals there too. The launcher starts your real shell directly for terminals that stay in
+Orca, and whenever Rex or tmux can't be used, so it is safe to leave set. The status bar
+tooltip says whether Orca uses it.
 
 ## How it works
 
@@ -78,8 +83,7 @@ Things to know:
 - If the Rex server isn't running, the first terminal starts it (`rex server start`). If Rex
   can't be reached or refuses the connection, the terminal opens as a regular Orca terminal with a
   one-line note.
-- Agents Orca resumes after a restart start without the launch hook, so they run in Orca's own
-  terminal.
+- Without the launcher as Orca's default shell, agents Orca resumes run in Orca's own terminal.
 - Terminals of SSH workspaces run on the remote host and are left alone.
 - **Terminal Backend: Close Rex Terminals Left by Closed Panes** removes terminals kept by
   **Keep it running** that no pane shows.
