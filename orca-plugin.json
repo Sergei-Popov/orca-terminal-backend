@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 2,
+  "id": "terminal-backend",
+  "name": "Terminal Backend",
+  "version": "0.1.0",
+  "description": "Refuses dangerous commands sent to terminals.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "hooks": [
+      {
+        "event": "terminal.send",
+        "onError": "deny"
+      }
+    ]
+  }
+}
