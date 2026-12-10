@@ -16,5 +16,8 @@ All notable changes to this plugin are documented here. The format follows
   the backend (setting **Run in the backend**: All terminals).
 - Closing an Orca terminal closes its Rex terminal too, or keeps it running (setting **When an Orca
   terminal closes**); reopening the same pane reattaches.
+- Finds the Rex server through `rex server status` (macOS and Linux paths alike) and starts it
+  when a terminal needs it; a Rex too old for the plugin, a missing backend or Windows leave
+  terminals in Orca, and the status bar item says why.
 - Commands to switch the backend, set up the default shell, show status, open Rex and close Rex
   terminals left by closed panes.

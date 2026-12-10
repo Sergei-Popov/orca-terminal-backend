@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { EventEmitter } from 'node:events'
+import { execFile } from 'node:child_process'
 import { connectWebSocket } from './ws.mjs'
 
 /** The control API revision this client is written against. */
@@ -173,7 +174,9 @@ export async function connectControl({
     const client = { kind, platform: process.platform === 'darwin' ? 'macos' : process.platform, name, version }
     if (label) client.label = label
     /** @type {Record<string, unknown>} */
-    const hello = { type: 'hello', api_revision: API_REVISION, client }
+    // api_min_revision: an older server refuses the connection (1008) instead of answering in
+    // shapes this client doesn't read, and the bridge falls back to the regular terminal.
+    const hello = { type: 'hello', api_revision: API_REVISION, api_min_revision: API_REVISION, client }
     if (reconnectToken) hello.reconnect_token = reconnectToken
     ws.sendText(JSON.stringify(hello))
   })
@@ -329,4 +332,50 @@ export function socketExists(socketPath) {
   } catch {
     return false
   }
+}
+
+/**
+ * @typedef {{ socketPath: string | null, version?: string, apiRevision?: number, started?: boolean }} RexServerInfo
+ */
+
+/**
+ * Reads the socket path and version from `rex server status --json` or `rex server start --json`.
+ * @param {any} json
+ * @returns {RexServerInfo}
+ */
+export function parseServerInfo(json) {
+  /** @type {string | null} */
+  let socketPath = null
+  const listeners = Array.isArray(json?.listeners) ? json.listeners : []
+  const unix = listeners.find((/** @type {any} */ l) => l?.transport === 'unix' && l?.primary) ?? listeners.find((/** @type {any} */ l) => l?.transport === 'unix')
+  if (unix && Array.isArray(unix.addresses) && typeof unix.addresses[0] === 'string') socketPath = unix.addresses[0]
+  if (!socketPath && typeof json?.endpoint === 'string') socketPath = socketPathFromAddress(json.endpoint)
+  return {
+    socketPath,
+    version: typeof json?.rex_version === 'string' ? json.rex_version : undefined,
+    apiRevision: typeof json?.api_revision === 'number' ? json.api_revision : undefined,
+    started: json?.started === true
+  }
+}
+
+/**
+ * Asks the rex command where its server listens. With `start`, starts the server when it isn't
+ * running (`rex server start`); otherwise only looks (`rex server status`, never starting one).
+ * Resolves null when there is no server or rex fails.
+ * @param {string} rexPath
+ * @param {{ start?: boolean, env?: NodeJS.ProcessEnv, timeoutMs?: number }} [options]
+ * @returns {Promise<RexServerInfo | null>}
+ */
+export function rexServerInfo(rexPath, { start = false, env = process.env, timeoutMs = 8000 } = {}) {
+  const args = start ? ['server', 'start', '--json'] : ['server', 'status', '--json', '--autostart=false']
+  return new Promise((resolve) => {
+    execFile(rexPath, args, { env: { ...env, ELECTRON_RUN_AS_NODE: undefined }, timeout: timeoutMs, maxBuffer: 1 << 20 }, (error, stdout) => {
+      if (error) return resolve(null)
+      try {
+        resolve(parseServerInfo(JSON.parse(String(stdout))))
+      } catch {
+        resolve(null)
+      }
+    })
+  })
 }

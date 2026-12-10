@@ -14,8 +14,20 @@ orca plugin install Sergei-Popov/orca-terminal-backend@v0.1.0
 ```
 
 Orca shows the permissions and an approval fingerprint. Review the requested access, then repeat
-the command with the printed `--approve` flag. Rex must be installed (`/Applications/Rex.app`) for
-the Rex backend, tmux for the tmux backend.
+the command with the printed `--approve` flag.
+
+Requirements:
+
+- macOS or Linux. On Windows the plugin does nothing and terminals stay in Orca.
+- For Rex: Rex 1.0 or later (control API revision 31). On a Mac, Rex for Mac in `/Applications`
+  or `~/Applications`; on Linux, the Rex server with `rex` in `/usr/bin`, `/usr/local/bin` or
+  `~/.local/bin`. Another place: set **rex command** in the plugin's settings. The plugin asks
+  `rex server status` where the server listens, and starts it (`rex server start`) when a terminal
+  needs it.
+- For tmux: tmux in `/opt/homebrew/bin`, `/usr/local/bin` or `/usr/bin`, or set **tmux command**.
+
+Without the chosen backend, or with a Rex too old for the plugin, nothing changes: terminals open
+in Orca as usual and the status bar item says why.
 
 ## Choose the backend
 
@@ -63,7 +75,12 @@ Things to know:
 - Rex answers terminal queries (cursor position, device attributes) itself; the bridge drops
   Orca's duplicate answers.
 - tmux reports exit status 0 for every session; Rex passes the program's status on.
-- If the Rex server isn't running, the first terminal starts it (`rex server start`).
+- If the Rex server isn't running, the first terminal starts it (`rex server start`). If Rex
+  can't be reached or refuses the connection, the terminal opens as a regular Orca terminal with a
+  one-line note.
+- Agents Orca resumes after a restart start without the launch hook, so they run in Orca's own
+  terminal.
+- Terminals of SSH workspaces run on the remote host and are left alone.
 - **Terminal Backend: Close Rex Terminals Left by Closed Panes** removes terminals kept by
   **Keep it running** that no pane shows.
 

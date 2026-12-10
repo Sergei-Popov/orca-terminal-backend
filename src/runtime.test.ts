@@ -8,7 +8,7 @@ import { TerminalStreamParser } from '../runtime/lib/stream.mjs'
 import { ReplyFilter, isFinishedSequence } from '../runtime/lib/replies.mjs'
 import { BOOT_SCRIPT, carriedEnv, envScript, makeGate, openGate, shellQuote, writeEnvFile } from '../runtime/lib/env.mjs'
 import { FrameDecoder, encodeFrame } from '../runtime/lib/ws.mjs'
-import { dataHello, dataResume, parseDataHandshake, defaultSocketPath } from '../runtime/lib/rex.mjs'
+import { dataHello, dataResume, parseDataHandshake, defaultSocketPath, parseServerInfo } from '../runtime/lib/rex.mjs'
 import { decodeRunPayload, encodeRunPayload } from '../runtime/lib/payload.mjs'
 import { cleanLabel, sessionLabel, tmuxSessionName, PaneRegistry } from '../runtime/lib/naming.mjs'
 import { installRuntime, realShells, shellLauncher } from '../runtime/lib/install.mjs'
@@ -226,4 +226,19 @@ test('installing the runtime writes launchers, config and the runtime files', ()
   const second = installRuntime({ sourceDir, home, node: '/usr/bin/true', config })
   assert.deepEqual(second.changed, [])
   assert.deepEqual(realShells('/bin/zsh', (f: string) => f === '/bin/zsh' || f === '/bin/bash'), { zsh: '/bin/zsh', bash: '/bin/bash' })
+})
+
+test('the server socket comes from what rex server status reports', () => {
+  const status = {
+    endpoint: 'unix:///run/user/1000/rex/server.sock',
+    rex_version: '1.2.0',
+    api_revision: 33,
+    listeners: [
+      { endpoint: 'http://127.0.0.1:7000', transport: 'tcp', addresses: ['127.0.0.1:7000'] },
+      { endpoint: 'unix:///run/user/1000/rex/server.sock', transport: 'unix', primary: true, addresses: ['/run/user/1000/rex/server.sock'] }
+    ]
+  }
+  assert.deepEqual(parseServerInfo(status), { socketPath: '/run/user/1000/rex/server.sock', version: '1.2.0', apiRevision: 33, started: false })
+  assert.equal(parseServerInfo({ endpoint: 'unix:///Users/a/Library/Application%20Support/rex/server.sock' }).socketPath, '/Users/a/Library/Application Support/rex/server.sock')
+  assert.equal(parseServerInfo({}).socketPath, null)
 })

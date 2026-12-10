@@ -70,6 +70,8 @@ test('settings, status and workspace rules', () => {
   assert.equal(statusItem({ settings: { ...DEFAULT_SETTINGS }, available: true, serverUp: false }).tone, 'warning')
   assert.equal(statusItem({ settings: { ...DEFAULT_SETTINGS }, available: true, serverUp: true, rexVersion: '1.0.1' }).tone, 'success')
   assert.equal(statusItem({ settings: { ...DEFAULT_SETTINGS, backend: 'orca' }, available: true, serverUp: null }).text, 'Orca')
+  const old = statusItem({ settings: DEFAULT_SETTINGS, available: false, serverUp: true, problem: 'Update Rex.' })
+  assert.deepEqual([old.tone, old.tooltip], ['warning', 'Update Rex.'])
   assert.equal(isLocalWorkspace(null, []), true)
   assert.equal(isLocalWorkspace('x', []), undefined)
   const base = { settings: DEFAULT_SETTINGS, available: true, local: true, runLauncher: '/h/bin/orca-tb', agent: 'codex' }
