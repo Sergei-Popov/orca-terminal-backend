@@ -74,6 +74,11 @@ function loginShell(): string {
 // The launchers and the bridge are POSIX shell and Unix sockets: Windows keeps Orca's terminal.
 const SUPPORTED = process.platform !== 'win32'
 
+/** Whether Orca has started the launcher, that is, the default shell is set up. */
+function launcherUsed(state: State): boolean {
+  return fs.existsSync(path.join(state.home, 'launcher-used'))
+}
+
 function available(state: State): boolean {
   if (!SUPPORTED) return false
   if (state.settings.backend === 'rex') return Boolean(state.rexPath) && !state.rexTooOld
@@ -150,6 +155,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       available: available(state),
       serverUp: state.serverUp,
       rexVersion: state.rexVersion,
+      launcherUsed: launcherUsed(state),
       problem: !SUPPORTED
         ? "Terminal Backend runs on macOS and Linux. On Windows, terminals stay in Orca's built-in terminal."
         : state.rexTooOld && state.settings.backend === 'rex'
@@ -218,7 +224,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.commands.register('setupShell', async () => {
     await refresh()
     if (!SUPPORTED) return "Terminal Backend runs on macOS and Linux. On Windows, Orca's own terminal is used."
-    return setupText({ launchers: state.launchers, loginShell: state.loginShell, settings: state.settings })
+    return setupText({ launchers: state.launchers, loginShell: state.loginShell, settings: state.settings, launcherUsed: launcherUsed(state) })
   })
   orca.commands.register('openRex', async () => {
     if (process.platform !== 'darwin') return 'Rex for Mac opens on macOS only.'
@@ -237,7 +243,7 @@ export default function activate(orca: OrcaWorkerApi): void {
       `Rex: ${state.rexPath ?? 'not found'}${state.serverUp ? `, server running${state.rexVersion ? ` (${state.rexVersion})` : ''} at ${state.socketPath}` : state.serverUp === false ? ', server not running (the next terminal starts it)' : ''}${state.rexTooOld ? '; too old for this plugin, update Rex' : ''}.`,
       `tmux: ${state.tmuxPath ?? 'not found'}.`,
       `Runtime: ${state.home}.`,
-      `Default shell launcher: ${state.launchers[path.basename(state.loginShell)] ?? Object.values(state.launchers)[0] ?? 'none'}.`
+      `Default shell launcher: ${state.launchers[path.basename(state.loginShell)] ?? Object.values(state.launchers)[0] ?? 'none'} (${launcherUsed(state) ? 'Orca uses it' : 'not set in Orca yet: agents Orca resumes after a restart stay in Orca'}).`
     ]
     return lines.join('\n')
   })

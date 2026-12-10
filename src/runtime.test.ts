@@ -201,17 +201,21 @@ test('the shell launcher bridges only interactive shells, and falls back when as
   fs.writeFileSync(launcher, shellLauncher({ home, node: fakeNode, shell: fakeShell, name: 'zsh' }), { mode: 0o755 })
   fs.writeFileSync(path.join(home, 'config.sh'), "TB_BACKEND='rex'\nTB_SCOPE='all'\n")
   // `script` gives the launcher a terminal, as Orca does.
-  const run = (...args: string[]) => {
+  const runWith = (env: Record<string, string>, ...args: string[]) => {
     fs.rmSync(log, { force: true })
-    spawnSync('/usr/bin/script', ['-q', '/dev/null', launcher, ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin' } })
+    spawnSync('/usr/bin/script', ['-q', '/dev/null', launcher, ...args], { stdio: 'ignore', env: { PATH: '/usr/bin:/bin', ...env } })
     return fs.readFileSync(log, 'utf8').trim().split('\n')
   }
+  const run = (...args: string[]) => runWith({}, ...args)
   assert.deepEqual(run('-l'), [`bridge ${home}/runtime/tb.mjs shell ${fakeShell} -l`, 'shell -l'])
   assert.deepEqual(run('--rcfile', '/x/rc'), [`bridge ${home}/runtime/tb.mjs shell ${fakeShell} --rcfile /x/rc`, 'shell --rcfile /x/rc'])
   assert.deepEqual(run('-c', 'echo hi'), ['shell -c echo hi'])
   assert.deepEqual(run('script.sh'), ['shell script.sh'])
   fs.writeFileSync(path.join(home, 'config.sh'), "TB_BACKEND='rex'\nTB_SCOPE='agents'\n")
   assert.deepEqual(run('-l'), ['shell -l'])
+  // An agent's pane, new or resumed, goes to the backend with the agents scope too.
+  assert.deepEqual(runWith({ ORCA_AGENT_LAUNCH_TOKEN: 'token' }, '-l'), [`bridge ${home}/runtime/tb.mjs shell ${fakeShell} -l`, 'shell -l'])
+  assert.ok(fs.existsSync(path.join(home, 'launcher-used')))
 })
 
 test('installing the runtime writes launchers, config and the runtime files', () => {
