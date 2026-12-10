@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import { FALLBACK, runRexBridge, setDebugFile } from './lib/rex-bridge.mjs'
 import { runTmuxBridge } from './lib/tmux-bridge.mjs'
 import { connectControl, defaultSocketPath, socketExists } from './lib/rex.mjs'
-import { decodeRunPayload } from './lib/payload.mjs'
+import { decodeRunPayload } from './lib/run-args.mjs'
 
 const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATE_DIR = path.join(HOME, 'state')

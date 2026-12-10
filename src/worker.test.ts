@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import * as main from './worker'
-import { decodeRunPayload } from '../runtime/lib/payload.mjs'
+import { decodeRunPayload } from '../runtime/lib/run-args.mjs'
 import { isLocalWorkspace, readSettings, statusItem, wrapAgentCommand, DEFAULT_SETTINGS } from './logic'
 
 const workspaces = {
