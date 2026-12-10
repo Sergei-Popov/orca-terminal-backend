@@ -1,17 +1,264 @@
-// A guard: Orca asks this worker before it types text into a terminal (terminal.send).
-// Orca transpiles this file when it loads: no build step.
+// Terminal Backend: runs Orca's terminals in Rex (or tmux) instead of Orca's built-in terminal
+// process, so they keep running in the Rex server and Rex for Mac and iPhone can open them.
+//
+// The worker installs a small runtime (launchers and a bridge) under ~/.local/share, keeps its
+// config in step with the plugin's settings, rewrites agent launches to go through the bridge,
+// and shows the backend in the status bar. Orca transpiles this file when it loads.
 import type { OrcaWorkerApi } from 'orca/worker'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import {
+  TMUX_CANDIDATES,
+  canExecute,
+  defaultHome,
+  firstExecutable,
+  installRuntime,
+  realShells,
+  rexCandidates
+} from '../runtime/lib/install.mjs'
+import { connectControl, defaultSocketPath, socketExists } from '../runtime/lib/rex.mjs'
+import {
+  BACKEND_NAMES,
+  type Backend,
+  type Settings,
+  type WorkspaceRow,
+  isLocalWorkspace,
+  readSettings,
+  setupText,
+  statusItem,
+  wrapAgentCommand
+} from './logic'
 
-const BLOCKED = [/\brm\s+-rf\s+\/(?:\s|$)/, /\bmkfs\b/]
+const PLUGIN_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const STATUS_ITEM = 'backend'
+const REFRESH_MS = 20_000
+
+type State = {
+  settings: Settings
+  home: string
+  runLauncher: string
+  launchers: Record<string, string>
+  rexPath?: string
+  tmuxPath?: string
+  shells: Record<string, string>
+  loginShell: string
+  serverUp: boolean | null
+  rexVersion?: string
+  workspaces: WorkspaceRow[]
+  workspacesAt: number
+}
+
+function pluginVersion(): string {
+  try {
+    return String(JSON.parse(fs.readFileSync(path.join(PLUGIN_DIR, 'orca-plugin.json'), 'utf8')).version ?? '0.0.0')
+  } catch {
+    return '0.0.0'
+  }
+}
+
+function loginShell(): string {
+  try {
+    return os.userInfo().shell || process.env.SHELL || '/bin/zsh'
+  } catch {
+    return process.env.SHELL || '/bin/zsh'
+  }
+}
+
+function available(state: State): boolean {
+  if (state.settings.backend === 'rex') return Boolean(state.rexPath)
+  if (state.settings.backend === 'tmux') return Boolean(state.tmuxPath)
+  return true
+}
 
 export default function activate(orca: OrcaWorkerApi): void {
-  orca.hooks.on('terminal.send', (event) => {
-    // Decide first: an awaited call before returning could fail or time out and let it through.
-    if (BLOCKED.some((pattern) => pattern.test(event.text))) {
-      orca.log(`blocked in ${event.terminalId}: ${event.text}`)
-      return { deny: 'blocked by the guard plugin' }
+  const version = pluginVersion()
+  const shell = loginShell()
+  const state: State = {
+    settings: readSettings({}),
+    // ORCA_TB_HOME moves the runtime, for tests.
+    home: process.env.ORCA_TB_HOME || defaultHome(),
+    runLauncher: '',
+    launchers: {},
+    shells: realShells(shell),
+    loginShell: shell,
+    serverUp: null,
+    workspaces: [],
+    workspacesAt: 0
+  }
+
+  /** Re-reads the settings, finds Rex and tmux, and rewrites the installed runtime. */
+  const sync = async (): Promise<void> => {
+    state.settings = readSettings((await orca.settings.get()) as Record<string, unknown>)
+    const { rexPath, tmuxPath } = state.settings
+    state.rexPath = rexPath ? (canExecute(rexPath) ? rexPath : undefined) : firstExecutable(rexCandidates())
+    state.tmuxPath = tmuxPath ? (canExecute(tmuxPath) ? tmuxPath : undefined) : firstExecutable(TMUX_CANDIDATES)
+    const installed = installRuntime({
+      sourceDir: path.join(PLUGIN_DIR, 'runtime'),
+      home: state.home,
+      node: process.execPath,
+      config: {
+        backend: state.settings.backend,
+        scope: state.settings.scope,
+        onClose: state.settings.onClose,
+        rexPath: state.rexPath,
+        tmuxPath: state.tmuxPath,
+        version,
+        shells: state.shells
+      }
+    })
+    state.runLauncher = installed.runLauncher
+    state.launchers = installed.launchers
+    if (installed.changed.length) orca.log(`installed ${installed.changed.join(', ')} in ${installed.home}`)
+  }
+
+  /** Asks the Rex server who it is, to show in the status bar. */
+  const probeServer = async (): Promise<void> => {
+    if (state.settings.backend !== 'rex' || !state.rexPath) {
+      state.serverUp = null
+      return
     }
-    // Returning nothing passes the send on unchanged.
-    return undefined
+    const socketPath = defaultSocketPath()
+    if (!socketExists(socketPath)) {
+      state.serverUp = false
+      return
+    }
+    try {
+      const control = await connectControl({ socketPath, name: 'orca-terminal-backend-status', version, timeoutMs: 2000 })
+      try {
+        const info = await control.call('server.version', {}, { timeoutMs: 2000 })
+        state.rexVersion = typeof info?.rex_version === 'string' ? info.rex_version : undefined
+        state.serverUp = true
+      } finally {
+        control.close()
+      }
+    } catch {
+      state.serverUp = false
+    }
+  }
+
+  const showStatus = async (): Promise<void> => {
+    const item = statusItem({
+      settings: state.settings,
+      available: available(state),
+      serverUp: state.serverUp,
+      rexVersion: state.rexVersion
+    })
+    await orca.host.call('statusBar.update', { id: STATUS_ITEM, ...item, visible: true }).catch(() => {})
+  }
+
+  const refresh = async (): Promise<void> => {
+    try {
+      await sync()
+    } catch (error) {
+      orca.log(`could not install the runtime: ${error instanceof Error ? error.message : String(error)}`)
+    }
+    await probeServer()
+    await showStatus()
+  }
+
+  const loadWorkspaces = async (): Promise<void> => {
+    const result = await orca.host.call('workspace.list', {})
+    state.workspaces = result.workspaces.map((w) => ({ id: w.id, path: w.path, hostId: w.hostId }))
+    state.workspacesAt = Date.now()
+  }
+
+  // Agents Orca starts go through the bridge, on this computer only: an SSH workspace's
+  // terminal runs on a host where the launcher isn't installed.
+  orca.hooks.on('agent.launch.before', async (event, next) => {
+    if (state.settings.backend === 'orca' || !state.runLauncher) return undefined
+    let local = isLocalWorkspace(event.workspaceId, state.workspaces)
+    if (local === undefined || Date.now() - state.workspacesAt > 5 * 60_000) {
+      await loadWorkspaces().catch(() => {})
+      local = isLocalWorkspace(event.workspaceId, state.workspaces)
+    }
+    const command = wrapAgentCommand({
+      settings: state.settings,
+      available: available(state),
+      local: local === true,
+      runLauncher: state.runLauncher,
+      command: event.command,
+      agent: event.agent,
+      shell: state.shells[path.basename(state.loginShell)] ?? state.loginShell
+    })
+    if (!command) return undefined
+    return next({ ...event, command })
   })
+
+  const setBackend = async (backend: Backend): Promise<string> => {
+    await orca.settings.set('backend', backend)
+    await refresh()
+    if (backend === 'orca') return "New terminals use Orca's built-in terminal. Terminals already open keep running where they are."
+    const where = state.settings.scope === 'all' ? 'New terminals' : 'Agents Orca starts'
+    const missing = available(state) ? '' : ` ${BACKEND_NAMES[backend]} was not found, so they open in Orca until it is installed or its path is set.`
+    return `${where} now run in ${BACKEND_NAMES[backend]}.${missing}`
+  }
+
+  orca.commands.register('useRex', () => setBackend('rex'))
+  orca.commands.register('useTmux', () => setBackend('tmux'))
+  orca.commands.register('useOrca', () => setBackend('orca'))
+  orca.commands.register('toggle', () => setBackend(state.settings.backend === 'orca' ? 'rex' : 'orca'))
+  orca.commands.register('setupShell', async () => {
+    await refresh()
+    return setupText({ launchers: state.launchers, loginShell: state.loginShell, settings: state.settings })
+  })
+  orca.commands.register('openRex', async () => {
+    if (process.platform !== 'darwin') return 'Rex for Mac opens on macOS only.'
+    await new Promise<void>((resolve) => {
+      const child = spawn('open', ['-a', 'Rex'], { stdio: 'ignore' })
+      child.on('error', () => resolve())
+      child.on('exit', () => resolve())
+    })
+    return 'Opened Rex. Orca terminals are in the sessions named "Orca · <workspace>".'
+  })
+  orca.commands.register('status', async () => {
+    await refresh()
+    const s = state.settings
+    const lines = [
+      `Backend: ${BACKEND_NAMES[s.backend]} (${s.scope === 'all' ? 'all terminals' : 'agent terminals'}; closing an Orca terminal ${s.onClose === 'keep' ? 'keeps' : 'closes'} it in ${BACKEND_NAMES[s.backend]}).`,
+      `Rex: ${state.rexPath ?? 'not found'}${state.serverUp ? `, server running${state.rexVersion ? ` (${state.rexVersion})` : ''}` : state.serverUp === false ? ', server not running' : ''}.`,
+      `tmux: ${state.tmuxPath ?? 'not found'}.`,
+      `Runtime: ${state.home}.`,
+      `Default shell launcher: ${state.launchers[path.basename(state.loginShell)] ?? Object.values(state.launchers)[0] ?? 'none'}.`
+    ]
+    return lines.join('\n')
+  })
+  orca.commands.register('cleanup', async () => {
+    const socketPath = defaultSocketPath()
+    if (!socketExists(socketPath)) return 'The Rex server is not running.'
+    const control = await connectControl({ socketPath, name: 'orca-terminal-backend-cleanup', version })
+    let closed = 0
+    try {
+      const { sessions = [] } = await control.call('session.list', {})
+      for (const session of sessions) {
+        if (!String(session.label).startsWith('Orca · ')) continue
+        await control.call('session.attach', { session_id: session.session_id })
+        const { blocks = [] } = await control.call('session.list_blocks', { session_id: session.session_id })
+        for (const block of blocks) {
+          // A terminal nobody shows: its Orca pane closed while "Keep it running" was on.
+          if (block.owner || !String(block.label).startsWith('Orca: ')) continue
+          await control.call('block.close', { session_id: session.session_id, block_id: block.block_id }).catch(() => {})
+          closed++
+        }
+        const view = await control.call('session.view', { session_id: session.session_id }).catch(() => null)
+        if (view && (view.windows ?? []).length === 0) {
+          await control.call('session.destroy', { session_id: session.session_id }).catch(() => {})
+        }
+      }
+    } finally {
+      control.close()
+    }
+    return closed ? `Closed ${closed} Rex terminal${closed === 1 ? '' : 's'} that no Orca pane showed.` : 'No Rex terminals were left behind.'
+  })
+
+  orca.settings.onDidChange(() => void refresh())
+  orca.events.on('workspace.created', () => void loadWorkspaces().catch(() => {}))
+
+  void refresh().then(() => loadWorkspaces().catch(() => {}))
+  const timer = setInterval(() => {
+    void probeServer().then(showStatus)
+  }, REFRESH_MS)
+  timer.unref?.()
 }

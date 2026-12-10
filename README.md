@@ -1,14 +1,86 @@
-# Terminal Backend
+# Terminal Backend for Orca
 
-A guard (`src/worker.ts`) on the `terminal.send` hook: before Orca, the CLI or a plugin types text into a terminal, the worker can refuse it with `{ deny }` or pass it on. `"onError": "deny"` in `orca-plugin.json` makes a crash or timeout refuse the send too. `orca plugin test .` runs `src/worker.test.ts` with `orca/testing`; with the folder loaded, `orca plugin dev hook . terminal.send --data '{"terminalId":"t1","text":"rm -rf /","enter":true,"inputKind":"driving"}'` prints what the chain decides.
+Run Orca's terminals and agents in [Rex](https://www.superlogical.com/rex) or tmux instead of
+Orca's own terminal process. Each Orca pane shows a terminal that lives in the backend, so it keeps
+running on its own, and with Rex the same terminal opens in Rex for Mac and Rex for iPhone. Orca
+still shows agent status, opens links and reads the terminal as usual.
+
+Independent; not affiliated with Superlogical or the tmux project.
+
+## Install
+
+```sh
+orca plugin install Sergei-Popov/orca-terminal-backend@v0.1.0
+```
+
+Orca shows the permissions and an approval fingerprint. Review the requested access, then repeat
+the command with the printed `--approve` flag. Rex must be installed (`/Applications/Rex.app`) for
+the Rex backend, tmux for the tmux backend.
+
+## Choose the backend
+
+Open **Settings → Plugins → Terminal Backend**:
+
+| Setting | Values |
+| --- | --- |
+| Terminal backend | **Rex** (default), **tmux**, **Orca (built-in)** |
+| Run in the backend | **Agent terminals** (default): agents Orca starts. **All terminals**: every new terminal too. |
+| When an Orca terminal closes | **Close it too** (default), or **Keep it running** to open it later in Rex or tmux |
+| rex command, tmux command | Paths, when they aren't in the usual places |
+
+The **Rex / tmux / Orca** item in the status bar shows the backend; press it to switch between
+Rex and Orca's built-in terminal. The commands **Terminal Backend: Run Terminals in Rex**, **…in
+tmux** and **Use Orca's Built-in Terminal** switch too. A switch applies to new terminals.
+
+### Every terminal, not only agents
+
+Orca starts terminals itself, so the plugin reaches them through Orca's default shell:
+
+1. Run **Terminal Backend: Set Up Default Shell**. It prints the launcher for your shell, such as
+   `~/.local/share/orca-terminal-backend/bin/zsh`.
+2. In **Settings → Terminal → Default shell**, choose **Custom** and enter that path.
+3. Set **Run in the backend** to **All terminals**.
+
+The launcher starts your real shell directly whenever the backend is Orca, the scope is agents
+only, or Rex and tmux can't be used, so it is safe to leave set.
+
+## How it works
+
+- Rex: the plugin creates a Rex session per workspace (`Orca · <workspace>`) and a tab per
+  terminal (`Orca: zsh`, `Orca: claude`). A small bridge in the Orca pane streams the Rex terminal
+  over Rex's local API (`rex.control.v1`, `rex.data.terminal.v1`) and sends keys, pastes and
+  resizes back. Orca's environment (shell integration, the agent-status hook, the pane id) is
+  passed to the Rex terminal through a one-time file only you can read, deleted as soon as it is
+  read.
+- tmux: one tmux session per Orca pane (`orca-<id>`), attached in the pane.
+- Agents: before Orca starts an agent in a local workspace, the plugin's `agent.launch.before`
+  hook starts it through the bridge. SSH workspaces are left alone.
+- The runtime lives in `~/.local/share/orca-terminal-backend` and runs on Orca's own Node.js. The
+  plugin rewrites it each time it starts.
+
+Things to know:
+
+- Rex answers terminal queries (cursor position, device attributes) itself; the bridge drops
+  Orca's duplicate answers.
+- tmux reports exit status 0 for every session; Rex passes the program's status on.
+- If the Rex server isn't running, the first terminal starts it (`rex server start`).
+- **Terminal Backend: Close Rex Terminals Left by Closed Panes** removes terminals kept by
+  **Keep it running** that no pane shows.
 
 ## Develop
 
 ```sh
-orca plugin validate .
-orca plugin dev watch .    # loads this folder into Orca and prints its logs and reloads; Ctrl-C unloads it
+orca plugin types .
+orca plugin test . --json
+npx -y -p typescript@5.9.3 -p @types/node@22.20.5 -- sh -c '
+  types_dir=$(dirname "$(dirname "$(command -v tsc)")")/@types
+  tsc -p . --typeRoots "./.orca/types,$types_dir"'
+orca plugin validate . --json
+orca plugin dev watch .
 ```
 
-Orca names the publisher after where the plugin is installed from: the GitHub or GitLab owner of
-its repository, or `local` for a folder. See
-https://github.com/stablyai/orca/blob/main/docs/reference/plugin-authoring.md.
+Set `ORCA_TB_DEBUG=/path/to/log` in a terminal to log the bridge's Rex messages and events.
+
+## License
+
+MIT

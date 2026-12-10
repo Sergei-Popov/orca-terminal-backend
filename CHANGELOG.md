@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this plugin are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
+[Semantic Versioning](https://semver.org/). `scripts/release-plugin.sh` in the hub turns
+`[Unreleased]` into the released version.
+
+## [Unreleased]
+
+### Added
+
+- Setting **Terminal backend**: Rex, tmux or Orca's built-in terminal, with a status bar item to switch.
+- Agents Orca starts in local workspaces run in a Rex terminal (or a tmux session) and are shown in
+  their Orca pane; Orca keeps their agent status.
+- Launchers for zsh, bash and fish to set as Orca's default shell, so every new terminal can run in
+  the backend (setting **Run in the backend**: All terminals).
+- Closing an Orca terminal closes its Rex terminal too, or keeps it running (setting **When an Orca
+  terminal closes**); reopening the same pane reattaches.
+- Commands to switch the backend, set up the default shell, show status, open Rex and close Rex
+  terminals left by closed panes.
