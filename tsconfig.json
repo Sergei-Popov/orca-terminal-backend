@@ -1,6 +1,9 @@
 {
   "extends": "./.orca/types/tsconfig.json",
-  "include": [
-    "src"
-  ]
+  "compilerOptions": {
+    "types": ["orca", "orca-host", "orca-frame", "orca-worker", "orca-services", "orca-testing", "node"],
+    "allowJs": true,
+    "checkJs": true
+  },
+  "include": ["src", "runtime"]
 }

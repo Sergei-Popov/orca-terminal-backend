@@ -1,0 +1,127 @@
+{
+  "accent": "#38BDF8",
+  "title": [
+    "Terminal",
+    "Backend"
+  ],
+  "icon": "images/icon.png",
+  "cover": {
+    "out": "images/cover.png",
+    "alt": "Agents started in Orca run in Rex. The panel shows Ready, with Rex, Agent terminals and Close it too chosen.",
+    "tagline": "Run Orca's terminals in Rex or tmux.",
+    "chips": [
+      "Rex",
+      "tmux",
+      "Agents",
+      "Setup guide"
+    ],
+    "stage": {
+      "panel": "setup",
+      "scenario": "ready",
+      "theme": "dark",
+      "width": 534,
+      "height": 1100,
+      "scale": 1.65,
+      "origin": {
+        "x": 0,
+        "y": 0
+      }
+    }
+  },
+  "screenshots": [
+    {
+      "out": "images/shot-1-setup-checklist.png",
+      "headline": "Follow the setup checklist",
+      "alt": "Rex 1.0.1 and its server are ready; the next step gives the launcher path to enter as Orca's Custom shell.",
+      "stage": {
+        "panel": "setup",
+        "scenario": "shell-todo",
+        "theme": "dark",
+        "width": 960,
+        "height": 1600,
+        "origin": {
+          "x": 0,
+          "y": 415
+        }
+      }
+    },
+    {
+      "out": "images/shot-2-tmux-to-rex.png",
+      "headline": "Move from tmux to Rex",
+      "alt": "The tmux section of the guide: remove the orca-… tmux sessions, and skip tmux auto-attach in ~/.zshrc inside Rex.",
+      "stage": {
+        "panel": "setup",
+        "scenario": "ready",
+        "theme": "dark",
+        "width": 960,
+        "height": 1600,
+        "origin": {
+          "x": 0,
+          "y": 765
+        },
+        "act": [
+          {
+            "toggle": {
+              "label": "Move from tmux to Rex"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "out": "images/shot-3-tmux-commands.png",
+      "headline": "Keep your tmux habits",
+      "alt": "A table maps tmux commands such as tmux ls and kill-session to rex ls and rex kill, plus a Ctrl+B prefix for Rex.",
+      "stage": {
+        "panel": "setup",
+        "scenario": "ready",
+        "theme": "dark",
+        "width": 960,
+        "height": 1600,
+        "origin": {
+          "x": 0,
+          "y": 830
+        },
+        "act": [
+          {
+            "toggle": {
+              "label": "tmux commands in Rex"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "out": "images/shot-4-missing-rex.png",
+      "headline": "See what is missing",
+      "alt": "Without Rex, the checklist says Install Rex and offers Get Rex, above the launcher path for Orca's shell setting.",
+      "stage": {
+        "panel": "setup",
+        "scenario": "rex-missing",
+        "theme": "dark",
+        "width": 960,
+        "height": 1600,
+        "origin": {
+          "x": 0,
+          "y": 415
+        }
+      }
+    },
+    {
+      "out": "images/shot-5-tmux-light.png",
+      "headline": "Prefer tmux? Pick it here",
+      "alt": "Choose tmux instead: /opt/homebrew/bin/tmux is found and agents run in tmux. Shown in Orca's light theme.",
+      "stage": {
+        "panel": "setup",
+        "scenario": "tmux",
+        "theme": "light",
+        "width": 960,
+        "height": 1600,
+        "origin": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    }
+  ]
+}
