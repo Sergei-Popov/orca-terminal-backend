@@ -84,9 +84,14 @@ export function statusItem(input: {
   available: boolean
   serverUp: boolean | null
   rexVersion?: string
+  /** Why the backend can't be used here, shown instead of the usual tooltip. */
+  problem?: string
 }): StatusItem {
-  const { settings, available, serverUp, rexVersion } = input
+  const { settings, available, serverUp, rexVersion, problem } = input
   const where = settings.scope === 'all' ? 'all terminals' : 'agent terminals'
+  if (problem) {
+    return { text: BACKEND_NAMES[settings.backend], icon: 'terminal', tone: 'warning', tooltip: problem }
+  }
   if (settings.backend === 'orca') {
     return {
       text: 'Orca',

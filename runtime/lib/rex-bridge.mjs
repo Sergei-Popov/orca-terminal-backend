@@ -2,7 +2,6 @@
 // pane), as `tmux attach` would: program output streams in, keys stream out, the size follows
 // the pane. The Rex terminal keeps running in the Rex server, where Rex for Mac and iPhone can
 // open it too.
-import { spawn } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,7 +13,9 @@ import {
   dataResume,
   defaultSocketPath,
   openDataStream,
-  socketExists
+  rexServerInfo,
+  socketExists,
+  socketPathFromAddress
 } from './rex.mjs'
 import { TerminalStreamParser } from './stream.mjs'
 import { ReplyFilter } from './replies.mjs'
@@ -41,24 +42,26 @@ export function debug(/** @type {string} */ line) {
 const note = (text) => process.stderr.write(`\r\x1b[2m[terminal backend] ${text}\x1b[0m\r\n`)
 
 /**
- * Starts the Rex server if it isn't running, and waits for its socket.
- * @param {string} socketPath
- * @param {string | undefined} rexPath
+ * Finds the Rex server's socket, starting the server when none is running. REX_SERVER wins, then
+ * the socket the plugin last saw, then the platform's default; failing those, `rex server start`
+ * says where the server it started (or found) listens.
+ * @param {{ rexPath?: string, socketPath?: string }} config
+ * @param {NodeJS.ProcessEnv} env
+ * @returns {Promise<string | null>}
  */
-export async function ensureServer(socketPath, rexPath) {
-  if (socketExists(socketPath)) return true
-  if (!rexPath || !fs.existsSync(rexPath)) return false
-  await new Promise((resolve) => {
-    const child = spawn(rexPath, ['server', 'start'], { stdio: 'ignore', detached: true })
-    child.on('error', resolve)
-    child.on('exit', resolve)
-    child.unref()
-  })
+export async function resolveServer(config, env) {
+  const fromEnv = socketPathFromAddress(env.REX_SERVER ?? '')
+  const candidates = fromEnv ? [fromEnv] : [config.socketPath, defaultSocketPath(env)]
+  for (const candidate of candidates) if (candidate && socketExists(candidate)) return candidate
+  if (!config.rexPath || !fs.existsSync(config.rexPath)) return null
+  const info = await rexServerInfo(config.rexPath, { start: true, env })
+  const socketPath = fromEnv ?? info?.socketPath
+  if (!socketPath) return null
   for (let i = 0; i < 50; i++) {
-    if (socketExists(socketPath)) return true
+    if (socketExists(socketPath)) return socketPath
     await new Promise((r) => setTimeout(r, 100))
   }
-  return false
+  return null
 }
 
 /**
@@ -79,13 +82,13 @@ export async function ensureServer(socketPath, rexPath) {
  */
 export async function runRexBridge(options) {
   const { config, env } = options
-  const socketPath = config.socketPath || defaultSocketPath(env)
+  /** @type {string | null} */
+  let socketPath = null
   try {
-    if (!(await ensureServer(socketPath, config.rexPath))) {
-      note('Rex is not running and could not be started; using the regular terminal.')
-      return FALLBACK
-    }
-  } catch {
+    socketPath = await resolveServer(config, env)
+  } catch {}
+  if (!socketPath) {
+    note('Rex is not running and could not be started; using the regular terminal.')
     return FALLBACK
   }
   const bridge = new RexBridge(options, socketPath)

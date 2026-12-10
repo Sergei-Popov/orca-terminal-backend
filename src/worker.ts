@@ -19,7 +19,7 @@ import {
   realShells,
   rexCandidates
 } from '../runtime/lib/install.mjs'
-import { connectControl, defaultSocketPath, socketExists } from '../runtime/lib/rex.mjs'
+import { API_REVISION, connectControl, rexServerInfo, socketExists } from '../runtime/lib/rex.mjs'
 import {
   BACKEND_NAMES,
   type Backend,
@@ -47,6 +47,10 @@ type State = {
   loginShell: string
   serverUp: boolean | null
   rexVersion?: string
+  /** Where the Rex server listens, as `rex server status` reports it. */
+  socketPath?: string
+  /** True when the Rex server speaks only API revisions older than the bridge's. */
+  rexTooOld: boolean
   workspaces: WorkspaceRow[]
   workspacesAt: number
 }
@@ -67,8 +71,12 @@ function loginShell(): string {
   }
 }
 
+// The launchers and the bridge are POSIX shell and Unix sockets: Windows keeps Orca's terminal.
+const SUPPORTED = process.platform !== 'win32'
+
 function available(state: State): boolean {
-  if (state.settings.backend === 'rex') return Boolean(state.rexPath)
+  if (!SUPPORTED) return false
+  if (state.settings.backend === 'rex') return Boolean(state.rexPath) && !state.rexTooOld
   if (state.settings.backend === 'tmux') return Boolean(state.tmuxPath)
   return true
 }
@@ -85,6 +93,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     shells: realShells(shell),
     loginShell: shell,
     serverUp: null,
+    rexTooOld: false,
     workspaces: [],
     workspacesAt: 0
   }
@@ -92,6 +101,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   /** Re-reads the settings, finds Rex and tmux, and rewrites the installed runtime. */
   const sync = async (): Promise<void> => {
     state.settings = readSettings((await orca.settings.get()) as Record<string, unknown>)
+    if (!SUPPORTED) return
     const { rexPath, tmuxPath } = state.settings
     state.rexPath = rexPath ? (canExecute(rexPath) ? rexPath : undefined) : firstExecutable(rexCandidates())
     state.tmuxPath = tmuxPath ? (canExecute(tmuxPath) ? tmuxPath : undefined) : firstExecutable(TMUX_CANDIDATES)
@@ -105,6 +115,7 @@ export default function activate(orca: OrcaWorkerApi): void {
         onClose: state.settings.onClose,
         rexPath: state.rexPath,
         tmuxPath: state.tmuxPath,
+        socketPath: state.socketPath,
         version,
         shells: state.shells
       }
@@ -114,28 +125,22 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (installed.changed.length) orca.log(`installed ${installed.changed.join(', ')} in ${installed.home}`)
   }
 
-  /** Asks the Rex server who it is, to show in the status bar. */
+  /** Asks rex where its server listens and which version it is, without starting it. */
   const probeServer = async (): Promise<void> => {
-    if (state.settings.backend !== 'rex' || !state.rexPath) {
+    if (!SUPPORTED || state.settings.backend !== 'rex' || !state.rexPath) {
       state.serverUp = null
+      state.rexTooOld = false
       return
     }
-    const socketPath = defaultSocketPath()
-    if (!socketExists(socketPath)) {
-      state.serverUp = false
-      return
-    }
-    try {
-      const control = await connectControl({ socketPath, name: 'orca-terminal-backend-status', version, timeoutMs: 2000 })
-      try {
-        const info = await control.call('server.version', {}, { timeoutMs: 2000 })
-        state.rexVersion = typeof info?.rex_version === 'string' ? info.rex_version : undefined
-        state.serverUp = true
-      } finally {
-        control.close()
-      }
-    } catch {
-      state.serverUp = false
+    const info = await rexServerInfo(state.rexPath)
+    state.serverUp = Boolean(info?.socketPath)
+    if (!info) return
+    state.rexVersion = info.version
+    state.rexTooOld = typeof info.apiRevision === 'number' && info.apiRevision < API_REVISION
+    if (info.socketPath && info.socketPath !== state.socketPath) {
+      // Launchers read the socket from the config: write it down.
+      state.socketPath = info.socketPath
+      await sync().catch(() => {})
     }
   }
 
@@ -144,7 +149,12 @@ export default function activate(orca: OrcaWorkerApi): void {
       settings: state.settings,
       available: available(state),
       serverUp: state.serverUp,
-      rexVersion: state.rexVersion
+      rexVersion: state.rexVersion,
+      problem: !SUPPORTED
+        ? "Terminal Backend runs on macOS and Linux. On Windows, terminals stay in Orca's built-in terminal."
+        : state.rexTooOld && state.settings.backend === 'rex'
+          ? `Rex ${state.rexVersion ?? ''} is older than this plugin supports, so terminals open in Orca as usual. Update Rex.`.replace('  ', ' ')
+          : undefined
     })
     await orca.host.call('statusBar.update', { id: STATUS_ITEM, ...item, visible: true }).catch(() => {})
   }
@@ -168,7 +178,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   // Agents Orca starts go through the bridge, on this computer only: an SSH workspace's
   // terminal runs on a host where the launcher isn't installed.
   orca.hooks.on('agent.launch.before', async (event, next) => {
-    if (state.settings.backend === 'orca' || !state.runLauncher) return undefined
+    if (!available(state) || state.settings.backend === 'orca' || !state.runLauncher) return undefined
     let local = isLocalWorkspace(event.workspaceId, state.workspaces)
     if (local === undefined || Date.now() - state.workspacesAt > 5 * 60_000) {
       await loadWorkspaces().catch(() => {})
@@ -190,9 +200,14 @@ export default function activate(orca: OrcaWorkerApi): void {
   const setBackend = async (backend: Backend): Promise<string> => {
     await orca.settings.set('backend', backend)
     await refresh()
+    if (!SUPPORTED) return "Saved. Terminal Backend runs on macOS and Linux; on Windows, terminals stay in Orca's built-in terminal."
     if (backend === 'orca') return "New terminals use Orca's built-in terminal. Terminals already open keep running where they are."
     const where = state.settings.scope === 'all' ? 'New terminals' : 'Agents Orca starts'
-    const missing = available(state) ? '' : ` ${BACKEND_NAMES[backend]} was not found, so they open in Orca until it is installed or its path is set.`
+    const missing = available(state)
+      ? ''
+      : state.rexTooOld && backend === 'rex'
+        ? ' This Rex is too old for the plugin, so they open in Orca until Rex is updated.'
+        : ` ${BACKEND_NAMES[backend]} was not found, so they open in Orca until it is installed or its path is set.`
     return `${where} now run in ${BACKEND_NAMES[backend]}.${missing}`
   }
 
@@ -202,6 +217,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   orca.commands.register('toggle', () => setBackend(state.settings.backend === 'orca' ? 'rex' : 'orca'))
   orca.commands.register('setupShell', async () => {
     await refresh()
+    if (!SUPPORTED) return "Terminal Backend runs on macOS and Linux. On Windows, Orca's own terminal is used."
     return setupText({ launchers: state.launchers, loginShell: state.loginShell, settings: state.settings })
   })
   orca.commands.register('openRex', async () => {
@@ -218,7 +234,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     const s = state.settings
     const lines = [
       `Backend: ${BACKEND_NAMES[s.backend]} (${s.scope === 'all' ? 'all terminals' : 'agent terminals'}; closing an Orca terminal ${s.onClose === 'keep' ? 'keeps' : 'closes'} it in ${BACKEND_NAMES[s.backend]}).`,
-      `Rex: ${state.rexPath ?? 'not found'}${state.serverUp ? `, server running${state.rexVersion ? ` (${state.rexVersion})` : ''}` : state.serverUp === false ? ', server not running' : ''}.`,
+      `Rex: ${state.rexPath ?? 'not found'}${state.serverUp ? `, server running${state.rexVersion ? ` (${state.rexVersion})` : ''} at ${state.socketPath}` : state.serverUp === false ? ', server not running (the next terminal starts it)' : ''}${state.rexTooOld ? '; too old for this plugin, update Rex' : ''}.`,
       `tmux: ${state.tmuxPath ?? 'not found'}.`,
       `Runtime: ${state.home}.`,
       `Default shell launcher: ${state.launchers[path.basename(state.loginShell)] ?? Object.values(state.launchers)[0] ?? 'none'}.`
@@ -226,8 +242,9 @@ export default function activate(orca: OrcaWorkerApi): void {
     return lines.join('\n')
   })
   orca.commands.register('cleanup', async () => {
-    const socketPath = defaultSocketPath()
-    if (!socketExists(socketPath)) return 'The Rex server is not running.'
+    await probeServer()
+    const socketPath = state.socketPath
+    if (!state.serverUp || !socketPath || !socketExists(socketPath)) return 'The Rex server is not running.'
     const control = await connectControl({ socketPath, name: 'orca-terminal-backend-cleanup', version })
     let closed = 0
     try {
