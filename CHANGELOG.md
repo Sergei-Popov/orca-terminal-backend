@@ -9,6 +9,11 @@ All notable changes to this plugin are documented here. The format follows
 
 ### Added
 
+- A **Terminal Backend** panel in the right sidebar: the backend settings, a setup checklist with
+  this computer's state (Rex or tmux found, Rex server, Orca's default shell) and a guide to moving
+  from tmux to Rex, in English and Russian.
+- A full setup guide in [docs/setup.md](docs/setup.md) and [docs/setup.ru.md](docs/setup.ru.md).
+- `debug.log` in the runtime folder turns on the bridge's log.
 - Setting **Terminal backend**: Rex, tmux or Orca's built-in terminal, with a status bar item to switch.
 - Agents Orca starts in local workspaces run in a Rex terminal (or a tmux session) and are shown in
   their Orca pane; Orca keeps their agent status.

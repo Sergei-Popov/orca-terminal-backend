@@ -143,8 +143,9 @@ export function setupText(input: {
     launcherUsed
       ? 'Orca already starts the launcher as its default shell.'
       : "Orca's own launch hook covers new agents only. To also run agents Orca resumes after a restart in the backend:",
-    '1. Open Settings > Terminal > Default shell and choose Custom.',
-    `2. Enter: ${launcher}`,
+    '1. Open Settings > Terminal > Terminal shell and choose Custom shell.',
+    `2. Enter in Custom shell executable: ${launcher}`,
+    '3. Open a new terminal. The status bar tooltip and the Terminal Backend panel then show it in use.',
     `Optional: set "Run in the backend" to "All terminals" to run every terminal there, not only agents (now: ${settings.scope === 'all' ? 'All terminals' : 'Agent terminals'}).`,
     '',
     `The launcher starts your ${name} directly for terminals that stay in Orca, and whenever Rex or tmux can't be used, so it is safe to leave set.`,

@@ -10,7 +10,7 @@ import path from 'node:path'
 import os from 'node:os'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { FALLBACK, runRexBridge } from './lib/rex-bridge.mjs'
+import { FALLBACK, runRexBridge, setDebugFile } from './lib/rex-bridge.mjs'
 import { runTmuxBridge } from './lib/tmux-bridge.mjs'
 import { connectControl, defaultSocketPath, socketExists } from './lib/rex.mjs'
 import { decodeRunPayload } from './lib/payload.mjs'
@@ -19,6 +19,9 @@ const HOME = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const STATE_DIR = path.join(HOME, 'state')
 
 process.title = 'orca-terminal-backend'
+// An existing debug.log turns on the bridge's log (see docs/setup.md, Troubleshooting).
+const DEBUG_LOG = path.join(HOME, 'debug.log')
+if (fs.existsSync(DEBUG_LOG)) setDebugFile(DEBUG_LOG)
 // Don't hand Electron's switch to programs started from here.
 delete process.env.ELECTRON_RUN_AS_NODE
 

@@ -31,6 +31,7 @@ import {
   statusItem,
   wrapAgentCommand
 } from './logic'
+import type { SetupChange, SetupState } from './protocol'
 
 const PLUGIN_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const STATUS_ITEM = 'backend'
@@ -165,6 +166,39 @@ export default function activate(orca: OrcaWorkerApi): void {
     await orca.host.call('statusBar.update', { id: STATUS_ITEM, ...item, visible: true }).catch(() => {})
   }
 
+  const snapshot = (): SetupState => {
+    const name = path.basename(state.loginShell)
+    return {
+      supported: SUPPORTED,
+      platform: process.platform,
+      backend: state.settings.backend,
+      scope: state.settings.scope,
+      onClose: state.settings.onClose,
+      rex: {
+        path: state.rexPath ?? null,
+        serverUp: state.settings.backend === 'rex' ? state.serverUp : null,
+        version: state.rexVersion ?? null,
+        tooOld: state.rexTooOld
+      },
+      tmux: { path: state.tmuxPath ?? null },
+      launcher: {
+        path: state.launchers[name] ?? state.launchers.zsh ?? Object.values(state.launchers)[0] ?? '',
+        used: launcherUsed(state),
+        shell: name
+      },
+      active: SUPPORTED && state.settings.backend !== 'orca' && available(state)
+    }
+  }
+
+  let lastPosted = ''
+  const postState = (): void => {
+    const next = snapshot()
+    const text = JSON.stringify(next)
+    if (text === lastPosted) return
+    lastPosted = text
+    orca.panels.post('setup.changed', next)
+  }
+
   const refresh = async (): Promise<void> => {
     try {
       await sync()
@@ -173,6 +207,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     }
     await probeServer()
     await showStatus()
+    postState()
   }
 
   const loadWorkspaces = async (): Promise<void> => {
@@ -226,15 +261,34 @@ export default function activate(orca: OrcaWorkerApi): void {
     if (!SUPPORTED) return "Terminal Backend runs on macOS and Linux. On Windows, Orca's own terminal is used."
     return setupText({ launchers: state.launchers, loginShell: state.loginShell, settings: state.settings, launcherUsed: launcherUsed(state) })
   })
+  const openRex = (): Promise<boolean> =>
+    new Promise<boolean>((resolve) => {
+      if (process.platform !== 'darwin') return resolve(false)
+      const child = spawn('open', ['-a', 'Rex'], { stdio: 'ignore' })
+      child.on('error', () => resolve(false))
+      child.on('exit', (code) => resolve(code === 0))
+    })
   orca.commands.register('openRex', async () => {
     if (process.platform !== 'darwin') return 'Rex for Mac opens on macOS only.'
-    await new Promise<void>((resolve) => {
-      const child = spawn('open', ['-a', 'Rex'], { stdio: 'ignore' })
-      child.on('error', () => resolve())
-      child.on('exit', () => resolve())
-    })
-    return 'Opened Rex. Orca terminals are in the sessions named "Orca · <workspace>".'
+    return (await openRex())
+      ? 'Opened Rex. Orca terminals are in the sessions named "Orca · <workspace>".'
+      : 'Rex for Mac is not installed.'
   })
+
+  // The setup panel.
+  orca.panels.handle('setup.state', async () => {
+    await refresh()
+    return snapshot()
+  })
+  orca.panels.handle('setup.change', async (change: SetupChange) => {
+    const { backend, scope, onClose } = change ?? {}
+    if (backend && backend in BACKEND_NAMES) await orca.settings.set('backend', backend)
+    if (scope === 'agents' || scope === 'all') await orca.settings.set('scope', scope)
+    if (onClose === 'close' || onClose === 'keep') await orca.settings.set('onClose', onClose)
+    await refresh()
+    return snapshot()
+  })
+  orca.panels.handle('setup.openRex', async () => ({ opened: await openRex() }))
   orca.commands.register('status', async () => {
     await refresh()
     const s = state.settings
@@ -281,7 +335,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   void refresh().then(() => loadWorkspaces().catch(() => {}))
   const timer = setInterval(() => {
-    void probeServer().then(showStatus)
+    void probeServer()
+      .then(showStatus)
+      .then(postState)
   }, REFRESH_MS)
   timer.unref?.()
 }

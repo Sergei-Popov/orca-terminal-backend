@@ -11,6 +11,7 @@
   },
   "repository": "https://github.com/Sergei-Popov/orca-terminal-backend",
   "license": "MIT",
+  "icon": "images/icon.png",
   "engines": {
     "orca": ">=1.4.248"
   },
@@ -18,10 +19,23 @@
   "pluginApi": 1,
   "main": "src/worker.ts",
   "capabilities": [
-    { "kind": "settings:own" },
-    { "kind": "workspace:read" }
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "workspace:read"
+    }
   ],
   "contributes": {
+    "panels": [
+      {
+        "id": "setup",
+        "title": "Terminal Backend",
+        "icon": "terminal",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
     "settings": [
       {
         "key": "backend",
@@ -29,8 +43,16 @@
         "description": "Where terminals run. Rex and tmux keep them running when their Orca pane is gone; Rex also opens them in Rex for Mac and iPhone. Orca uses its built-in terminal.",
         "type": "string",
         "default": "rex",
-        "enum": ["rex", "tmux", "orca"],
-        "enumLabels": ["Rex", "tmux", "Orca (built-in)"]
+        "enum": [
+          "rex",
+          "tmux",
+          "orca"
+        ],
+        "enumLabels": [
+          "Rex",
+          "tmux",
+          "Orca (built-in)"
+        ]
       },
       {
         "key": "scope",
@@ -38,8 +60,14 @@
         "description": "Agent terminals: agents Orca starts (Claude Code, Codex and others). All terminals: every new terminal too, once Orca's default shell is set to the plugin's launcher (command \"Terminal Backend: Set Up Default Shell\").",
         "type": "string",
         "default": "agents",
-        "enum": ["agents", "all"],
-        "enumLabels": ["Agent terminals", "All terminals"]
+        "enum": [
+          "agents",
+          "all"
+        ],
+        "enumLabels": [
+          "Agent terminals",
+          "All terminals"
+        ]
       },
       {
         "key": "onClose",
@@ -47,8 +75,14 @@
         "description": "Close its terminal in the backend too, or keep it running there to open again from Rex or tmux. Reopening the same Orca pane reattaches either way.",
         "type": "string",
         "default": "close",
-        "enum": ["close", "keep"],
-        "enumLabels": ["Close it too", "Keep it running"]
+        "enum": [
+          "close",
+          "keep"
+        ],
+        "enumLabels": [
+          "Close it too",
+          "Keep it running"
+        ]
       },
       {
         "key": "rexPath",
@@ -66,14 +100,38 @@
       }
     ],
     "commands": [
-      { "id": "useRex", "title": "Terminal Backend: Run Terminals in Rex" },
-      { "id": "useTmux", "title": "Terminal Backend: Run Terminals in tmux" },
-      { "id": "useOrca", "title": "Terminal Backend: Use Orca's Built-in Terminal" },
-      { "id": "toggle", "title": "Terminal Backend: Switch Between Rex and Orca" },
-      { "id": "setupShell", "title": "Terminal Backend: Set Up Default Shell" },
-      { "id": "status", "title": "Terminal Backend: Show Status" },
-      { "id": "openRex", "title": "Terminal Backend: Open Rex" },
-      { "id": "cleanup", "title": "Terminal Backend: Close Rex Terminals Left by Closed Panes" }
+      {
+        "id": "useRex",
+        "title": "Terminal Backend: Run Terminals in Rex"
+      },
+      {
+        "id": "useTmux",
+        "title": "Terminal Backend: Run Terminals in tmux"
+      },
+      {
+        "id": "useOrca",
+        "title": "Terminal Backend: Use Orca's Built-in Terminal"
+      },
+      {
+        "id": "toggle",
+        "title": "Terminal Backend: Switch Between Rex and Orca"
+      },
+      {
+        "id": "setupShell",
+        "title": "Terminal Backend: Set Up Default Shell"
+      },
+      {
+        "id": "status",
+        "title": "Terminal Backend: Show Status"
+      },
+      {
+        "id": "openRex",
+        "title": "Terminal Backend: Open Rex"
+      },
+      {
+        "id": "cleanup",
+        "title": "Terminal Backend: Close Rex Terminals Left by Closed Panes"
+      }
     ],
     "statusBarItems": [
       {
@@ -85,10 +143,40 @@
       }
     ],
     "hooks": [
-      { "event": "agent.launch.before" }
+      {
+        "event": "agent.launch.before"
+      }
     ],
     "events": [
-      { "on": "workspace.created" }
+      {
+        "on": "workspace.created"
+      }
     ]
-  }
+  },
+  "cover": {
+    "path": "images/cover.png",
+    "alt": "Agents started in Orca run in Rex. The panel shows Ready, with Rex, Agent terminals and Close it too chosen."
+  },
+  "screenshots": [
+    {
+      "path": "images/shot-1-setup-checklist.png",
+      "alt": "Rex 1.0.1 and its server are ready; the next step gives the launcher path to enter as Orca's Custom shell."
+    },
+    {
+      "path": "images/shot-2-tmux-to-rex.png",
+      "alt": "The tmux section of the guide: remove the orca-… tmux sessions, and skip tmux auto-attach in ~/.zshrc inside Rex."
+    },
+    {
+      "path": "images/shot-3-tmux-commands.png",
+      "alt": "A table maps tmux commands such as tmux ls and kill-session to rex ls and rex kill, plus a Ctrl+B prefix for Rex."
+    },
+    {
+      "path": "images/shot-4-missing-rex.png",
+      "alt": "Without Rex, the checklist says Install Rex and offers Get Rex, above the launcher path for Orca's shell setting."
+    },
+    {
+      "path": "images/shot-5-tmux-light.png",
+      "alt": "Choose tmux instead: /opt/homebrew/bin/tmux is found and agents run in tmux. Shown in Orca's light theme."
+    }
+  ]
 }

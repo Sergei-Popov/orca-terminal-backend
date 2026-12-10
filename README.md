@@ -7,6 +7,12 @@ still shows agent status, opens links and reads the terminal as usual.
 
 Independent; not affiliated with Superlogical or the tmux project.
 
+![Terminal Backend panel: Rex ready, with the backend settings](images/cover.png)
+
+**Setup guide:** [English](docs/setup.md) · [Русский](docs/setup.ru.md). It covers everything after
+installing, step by step, and moving from tmux to Rex. The same steps, with your computer's state
+next to each, are in the **Terminal Backend** panel in Orca's right sidebar.
+
 ## Install
 
 ```sh
@@ -31,7 +37,8 @@ in Orca as usual and the status bar item says why.
 
 ## Choose the backend
 
-Open **Settings → Plugins → Terminal Backend**:
+Use the **Terminal Backend** panel in the right sidebar, or **Settings → Plugins → Terminal
+Backend**:
 
 | Setting | Values |
 | --- | --- |
@@ -51,9 +58,10 @@ Resume in its session history) and plain terminals start without it, so the plug
 provides a launcher to use as Orca's default shell. Plugins can't change that setting, so set
 it once:
 
-1. Run **Terminal Backend: Set Up Default Shell**. It prints the launcher for your shell, such as
-   `~/.local/share/orca-terminal-backend/bin/zsh`.
-2. In **Settings → Terminal → Terminal shell**, choose **Custom shell** and enter that path.
+1. The **Terminal Backend** panel (or **Terminal Backend: Set Up Default Shell**) shows the
+   launcher for your shell, such as `~/.local/share/orca-terminal-backend/bin/zsh`.
+2. In **Settings → Terminal → Terminal shell**, choose **Custom shell** and enter that path in
+   **Custom shell executable**.
 
 From then on every agent pane, new or resumed, runs in the backend: Orca marks agent panes, and
 the launcher recognizes them. Set **Run in the backend** to **All terminals** to move plain
@@ -100,7 +108,9 @@ orca plugin validate . --json
 orca plugin dev watch .
 ```
 
-Set `ORCA_TB_DEBUG=/path/to/log` in a terminal to log the bridge's Rex messages and events.
+To log the bridge's Rex messages and events, create `~/.local/share/orca-terminal-backend/debug.log`
+(or set `ORCA_TB_DEBUG=/path/to/log` in the environment Orca starts terminals with); delete the
+file to stop.
 
 ## License
 

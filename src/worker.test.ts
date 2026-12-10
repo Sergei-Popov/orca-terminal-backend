@@ -61,7 +61,31 @@ test('leaves launches alone with the built-in backend, and switches from command
   const message = await worker.command('useTmux')
   assert.match(String(message), /now run in tmux/)
   assert.equal(JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).backend, 'tmux')
-  assert.match(String(await worker.command('setupShell')), /Settings > Terminal > Default shell/)
+  assert.match(String(await worker.command('setupShell')), /Settings > Terminal > Terminal shell/)
+})
+
+test('answers the setup panel and changes only known settings', async () => {
+  const { worker, host, home } = await start({})
+  const state = await worker.request('setup.state')
+  assert.equal(state.backend, 'tmux')
+  assert.equal(state.tmux.path, '/bin/sh')
+  assert.equal(state.active, true)
+  assert.equal(state.launcher.used, false)
+  assert.equal(path.dirname(state.launcher.path), path.join(home, 'bin'))
+
+  const next = await worker.request('setup.change', { scope: 'all', onClose: 'keep' })
+  assert.deepEqual([next.scope, next.onClose], ['all', 'keep'])
+  const config = JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'))
+  assert.deepEqual([config.scope, config.onClose], ['all', 'keep'])
+
+  // Values a panel shouldn't send are ignored.
+  const same = await worker.request('setup.change', { backend: 'bash' as any, scope: 'some' as any })
+  assert.deepEqual([same.backend, same.scope], ['tmux', 'all'])
+  const writes = host.calls.filter((call: any) => call.method === 'settings.set').map((call: any) => call.params?.key)
+  assert.deepEqual(writes.sort(), ['onClose', 'scope'])
+
+  fs.writeFileSync(path.join(home, 'launcher-used'), '')
+  assert.equal((await worker.request('setup.state')).launcher.used, true)
 })
 
 test('settings, status and workspace rules', () => {
