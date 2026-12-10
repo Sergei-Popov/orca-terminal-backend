@@ -29,9 +29,16 @@ const TERMINAL_FLAVOR = 'com.superlogical.terminal.shell'
 const WRITE_CHUNK = 256 * 1024
 const CLIENT_NAME = 'orca-terminal-backend'
 
-/** Appends a line to the file ORCA_TB_DEBUG names, for troubleshooting. */
+let debugFile = ''
+
+/** Logs to `file` too when ORCA_TB_DEBUG isn't set (the runtime's debug.log, when it exists). */
+export function setDebugFile(/** @type {string} */ file) {
+  debugFile = file
+}
+
+/** Appends a line to the file ORCA_TB_DEBUG names, or the debug file, for troubleshooting. */
 export function debug(/** @type {string} */ line) {
-  const file = process.env.ORCA_TB_DEBUG
+  const file = process.env.ORCA_TB_DEBUG || debugFile
   if (!file) return
   try {
     fs.appendFileSync(file, `${new Date().toISOString()} ${process.pid} ${line}\n`)

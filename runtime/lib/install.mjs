@@ -75,7 +75,7 @@ export function realShells(loginShell, isExecutable = canExecute) {
 export function shellLauncher({ home, node, shell, name }) {
   return `#!/bin/sh
 # ${name} launcher of the Orca plugin "Terminal Backend". Rewritten each time the plugin starts.
-# Choose it in Orca: Settings > Terminal > Default shell > Custom. It starts ${shell}
+# Choose it in Orca: Settings > Terminal > Terminal shell > Custom shell. It starts ${shell}
 # in Rex or tmux when the plugin says so, and directly otherwise.
 TB_HOME=${shellQuote(home)}
 TB_SHELL=${shellQuote(shell)}
