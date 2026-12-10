@@ -1,5 +1,5 @@
 // Pure decisions of the worker, kept apart from Orca and the file system so they can be tested.
-import { encodeRunPayload } from '../runtime/lib/payload.mjs'
+import { encodeRunPayload } from '../runtime/lib/run-args.mjs'
 import { shellQuote } from '../runtime/lib/env.mjs'
 
 export type Backend = 'orca' | 'rex' | 'tmux'

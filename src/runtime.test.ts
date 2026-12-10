@@ -9,7 +9,7 @@ import { ReplyFilter, isFinishedSequence } from '../runtime/lib/replies.mjs'
 import { BOOT_SCRIPT, carriedEnv, envScript, makeGate, openGate, shellQuote, writeEnvFile } from '../runtime/lib/env.mjs'
 import { FrameDecoder, encodeFrame } from '../runtime/lib/ws.mjs'
 import { dataHello, dataResume, parseDataHandshake, defaultSocketPath, parseServerInfo } from '../runtime/lib/rex.mjs'
-import { decodeRunPayload, encodeRunPayload } from '../runtime/lib/payload.mjs'
+import { decodeRunPayload, encodeRunPayload } from '../runtime/lib/run-args.mjs'
 import { cleanLabel, sessionLabel, tmuxSessionName, PaneRegistry } from '../runtime/lib/naming.mjs'
 import { installRuntime, realShells, shellLauncher } from '../runtime/lib/install.mjs'
 
